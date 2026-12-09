@@ -15,6 +15,7 @@ automated checks -> feed errors back for correction (up to MAX_ATTEMPTS)
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -436,12 +437,26 @@ def edit_files():
     return DEFAULT_EDIT_FILES
 
 
+def aider_executable():
+    """Prefer the aider installed next to this Python (the .venv), so the
+    agent works even when the virtual environment is not activated."""
+
+    scripts = Path(sys.executable).parent
+
+    for name in ("aider.exe", "aider"):
+
+        if (scripts / name).exists():
+            return str(scripts / name)
+
+    return shutil.which("aider") or "aider"
+
+
 def generate_code(task):
 
     editable = edit_files()
 
     command = [
-        "aider",
+        aider_executable(),
         "--model", CODING_MODEL,
         "--edit-format", "whole",
         "--map-tokens", "0",
