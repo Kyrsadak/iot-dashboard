@@ -18,6 +18,23 @@ by a Jenkins pipeline in Docker.
 | `tests/` | pytest unit tests (no broker / Arduino needed) | 5 |
 | `requirements.txt`, `Dockerfile` | Dependencies and container | 6 |
 | `Jenkinsfile` | CI/CD pipeline | 7 |
+| `setup-wsl.sh` | Installs everything in WSL (Ubuntu) with one command | all |
+
+## Quick start: everything in WSL with one script
+
+Open Ubuntu (WSL) as your normal user and run:
+```
+curl -fsSL https://raw.githubusercontent.com/Kyrsadak/iot-dashboard/main/setup-wsl.sh -o setup-wsl.sh
+bash setup-wsl.sh
+```
+To use your own fork, pass its URL: `bash setup-wsl.sh https://github.com/<you>/iot-dashboard.git`
+
+The script installs git, Python + venv, Docker, Ollama with both models,
+aider, Jenkins (asks for a new admin password, installs plugins, creates the
+`iot-dashboard` pipeline job and starts the first build), clones the project
+to `~/iot-dashboard`, runs the tests and builds the RAG knowledge base.
+If systemd is off in WSL it turns it on and asks you to run `wsl --shutdown`
+and start the script again. Re-running the script is safe.
 
 ## Step by step
 

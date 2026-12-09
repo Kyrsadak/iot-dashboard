@@ -1,0 +1,5 @@
+# Shell scripts and Docker/Jenkins files must keep Linux line endings,
+# even when the repository is checked out on Windows.
+*.sh        text eol=lf
+Dockerfile  text eol=lf
+Jenkinsfile text eol=lf
