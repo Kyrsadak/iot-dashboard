@@ -43,8 +43,8 @@ pipeline {
                 sh '''
                     python3 -m venv .venv
                     . .venv/bin/activate
-                    pip install --quiet --upgrade pip
-                    pip install --quiet -r requirements.txt
+                    pip install --quiet --retries 10 --timeout 60 --upgrade pip
+                    pip install --quiet --retries 10 --timeout 60 -r requirements.txt
                     python -m pytest --junitxml=test-results.xml
                 '''
             }

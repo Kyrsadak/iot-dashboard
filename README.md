@@ -18,23 +18,33 @@ by a Jenkins pipeline in Docker.
 | `tests/` | pytest unit tests (no broker / Arduino needed) | 5 |
 | `requirements.txt`, `Dockerfile` | Dependencies and container | 6 |
 | `Jenkinsfile` | CI/CD pipeline | 7 |
-| `setup-wsl.sh` | Installs everything in WSL (Ubuntu) with one command | all |
+| `run-all.cmd`, `run-all.sh` | The whole assignment with one script (checks first, installs only what is missing) | all |
 
-## Quick start: everything in WSL with one script
+## Quick start: one script for everything
 
-Open Ubuntu (WSL) as your normal user and run:
-```
-curl -fsSL https://raw.githubusercontent.com/Kyrsadak/iot-dashboard/main/setup-wsl.sh -o setup-wsl.sh
-bash setup-wsl.sh
-```
-To use your own fork, pass its URL: `bash setup-wsl.sh https://github.com/<you>/iot-dashboard.git`
+Windows: double-click `run-all.cmd` (or `.\run-all.cmd` in PowerShell / cmd).
+Git Bash or Ubuntu: `bash run-all.sh`. Only check, change nothing: add `--check`.
 
-The script installs git, Python + venv, Docker, Ollama with both models,
-aider, Jenkins (asks for a new admin password, installs plugins, creates the
-`iot-dashboard` pipeline job and starts the first build), clones the project
-to `~/iot-dashboard`, runs the tests and builds the RAG knowledge base.
-If systemd is off in WSL it turns it on and asks you to run `wsl --shutdown`
-and start the script again. Re-running the script is safe.
+Everything runs inside WSL (Ubuntu); the project copy lives in `~/iot-dashboard`.
+Each step first checks what is already there and installs only what is missing:
+
+0. systemd and `networkingMode=mirrored` in `%USERPROFILE%\.wslconfig`
+   (Windows and WSL share `localhost`); asks for `wsl --shutdown` if changed.
+1. git, Python, Docker.
+2. GitHub login through `gh` (browser code, no passwords); git uses it for push.
+3. Clone or update the project, Python environment, push rights
+   (offers to create your own repository if you cannot push).
+4. Task 5: syntax check, pytest, Flask smoke test.
+5. Ollama with both models, aider.
+6. Task 1: if the lab broker is reachable, records `docs/mqtt_payloads.md`
+   and publishes it.
+7. Task 2: builds the RAG index if missing or outdated, shows three queries.
+8. Task 7: Jenkins, plugins, the pipeline job; checks the admin password
+   (offers a reset), rebuilds a failed build.
+9. Tasks 3, 4, 8: starts the AI agent; after its push waits for Jenkins to
+   deploy and checks the dashboard.
+
+At the end it prints the status of all eight tasks.
 
 ## Step by step
 

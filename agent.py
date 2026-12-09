@@ -466,29 +466,63 @@ def aider_executable():
     return shutil.which("aider") or "aider"
 
 
+AIDER_IGNORE = Path(".aider.agentignore")   # ".aider*" is in .gitignore
+
+
+def write_aider_ignore(editable, read_only):
+    """Hide every other project file from Aider.
+
+    When the model names a file in its answer, Aider (with --yes-always)
+    adds that file to the chat and sends everything again: the prompt grew
+    from ~3k to ~8k tokens and the model started rewriting files it was
+    not asked to touch. Files listed here cannot be added.
+    """
+
+    tracked = subprocess.run(["git", "ls-files"], capture_output=True,
+                             text=True).stdout
+    keep = {f.replace("\\", "/") for f in editable + read_only}
+    hidden = [f for f in tracked.splitlines() if f.strip() and f not in keep]
+
+    AIDER_IGNORE.write_text("\n".join("/" + f for f in hidden) + "\n",
+                            encoding="utf-8")
+
+
 def generate_code(task):
 
     editable = edit_files()
+
+    read_only = [f for f in READ_ONLY_FILES if f not in editable]
+
+    payload_doc = LOCAL_DOCUMENTATION / "mqtt_payloads.md"
+
+    if payload_doc.exists():
+        read_only.append(str(payload_doc).replace("\\", "/"))
+
+    write_aider_ignore(editable, read_only)
 
     command = [
         aider_executable(),
         "--model", CODING_MODEL,
         "--edit-format", "whole",
         "--map-tokens", "0",
+        "--chat-language", "English",
+        "--aiderignore", str(AIDER_IGNORE),
         "--no-analytics",
         "--no-auto-commits",
         "--no-dirty-commits",
+        "--no-show-model-warnings",
         "--yes-always",
         "--read", str(CONTEXT),
     ]
 
-    for path in [f for f in READ_ONLY_FILES if f not in editable]:
+    for path in read_only:
         command += ["--read", path]
 
-    payload_doc = LOCAL_DOCUMENTATION / "mqtt_payloads.md"
-
-    if payload_doc.exists():
-        command += ["--read", str(payload_doc)]
+    task += (
+        "\n\nChange only these files: " + ", ".join(editable) + "."
+        + " Return each of them complete, with every existing function and"
+        + " route kept. Do not output any other file."
+    )
 
     command += ["--message", task]
     command += editable
