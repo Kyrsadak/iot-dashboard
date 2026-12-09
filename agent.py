@@ -213,6 +213,9 @@ def download(url):
         or soup.body
     )
 
+    if main is None:
+        raise requests.RequestException("page has no readable content")
+
     return main.get_text(" ", strip=True)
 
 
@@ -425,6 +428,10 @@ def edit_files():
     if "--edit" in sys.argv:
 
         position = sys.argv.index("--edit")
+
+        if position + 1 >= len(sys.argv):
+            sys.exit("Usage: python agent.py --edit app.py,templates/index.html")
+
         files = sys.argv[position + 1].split(",")
 
         unknown = [f for f in files if f not in APP_FILES]
@@ -481,6 +488,18 @@ def generate_code(task):
     return subprocess.run(command).returncode
 
 
+# Undo the AI's changes, so the next run starts from a clean Git tree
+
+def restore_project():
+
+    # The agent only starts on a clean tree, so every change and every
+    # new (not ignored) file here was made by Aider during this session.
+    run(["git", "checkout", "--", "."])
+    run(["git", "clean", "-fd"])
+
+    print("The AI changes were discarded; the project is back to the last commit.")
+
+
 # Publish to GitHub after human approval
 
 def publish(task):
@@ -504,7 +523,14 @@ def publish(task):
 
     if answer.strip().lower() != "y":
 
-        print("Changes remain local (not published).")
+        keep = input("Not published. Keep the changes locally? (y/n): ")
+
+        if keep.strip().lower() == "y":
+            print("Changes remain local. Commit or discard them "
+                  "before the next agent run.")
+        else:
+            restore_project()
+
         return
 
     commands = [
@@ -606,6 +632,7 @@ def main():
         if code != 0:
 
             print("Aider execution failed.")
+            restore_project()
             return
 
         code, output = test_project()
@@ -628,6 +655,7 @@ def main():
 
         print("Maximum correction attempts reached.")
         print("Changes were not pushed to GitHub.")
+        restore_project()
         return
 
     publish(task)

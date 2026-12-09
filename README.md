@@ -68,6 +68,8 @@ files: `python agent.py --edit sensors.py,app.py`.
 The agent: retrieves docs -> Aider edits the app files -> py_compile,
 pytest, Flask smoke test -> on failure sends errors back (max 3 attempts)
 -> shows the diff -> asks `y/n` -> commits and pushes -> Jenkins deploys.
+If all attempts fail (or you answer `n` and do not keep the changes), the
+agent discards the AI edits, so the next run starts from a clean tree.
 
 ### Task 5 - Tests
 ```
@@ -75,10 +77,13 @@ python -m pytest -v
 ```
 
 ### Task 6 - GitHub and Docker
+Do this once, before the first `python agent.py` run (the agent needs a
+commit and a clean tree):
 ```
-git init -b main
+git init
 git add .
 git commit -m "IoT dashboard: initial version"
+git branch -M main
 git remote add origin https://github.com/<user>/iot-dashboard.git
 git push -u origin main
 
@@ -96,5 +101,9 @@ GitHub every ~2 minutes. The Jenkins agent needs `python3`, `python3-venv`,
 ## Run locally without Docker
 ```
 python app.py            # connects to 192.168.232.253:1883
+```
+Another broker: set the variable first, then start the app:
+```
 set MQTT_HOST=127.0.0.1  (PowerShell: $env:MQTT_HOST="127.0.0.1")
+python app.py
 ```
