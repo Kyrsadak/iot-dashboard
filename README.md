@@ -78,9 +78,10 @@ Example prompts:
 * `Add a /api/sensors endpoint that returns the list of supported sensor names.`
 * `Display the movement sensor as a large "MOTION / NO MOTION" indicator.`
 
-By default Aider may edit only `app.py` and `templates/index.html`
-(a 3B model in whole-file mode is unreliable with many files). For other
-files: `python agent.py --edit sensors.py,app.py`.
+The 3B model runs on the CPU, so the prompt is kept short: by default Aider
+edits only `app.py` and sees just the retrieved documentation and the MQTT
+payload report. For dashboard changes: `python agent.py --edit templates/index.html`
+(or `--edit app.py,templates/index.html`; slower, the model rewrites both files).
 
 The agent: retrieves docs -> Aider edits the app files -> py_compile,
 pytest, Flask smoke test -> on failure sends errors back (max 3 attempts)

@@ -100,11 +100,19 @@ TEST_FILES = [
 
 PYTHON_FILES = [f for f in APP_FILES + TEST_FILES if f.endswith(".py")]
 
-# A small local model in "whole" edit format must rewrite every editable
-# file completely, so only a few files are editable by default; the others
-# are given to Aider read-only. Override per task:
-#     python agent.py --edit sensors.py,app.py
-DEFAULT_EDIT_FILES = ["app.py", "templates/index.html"]
+# The 3B model runs on the CPU, so every token of the prompt costs time:
+# it reads the whole prompt and rewrites every editable file completely
+# ("whole" edit format). By default it edits only app.py; choose other
+# files per task:
+#     python agent.py --edit templates/index.html
+#     python agent.py --edit app.py,templates/index.html
+DEFAULT_EDIT_FILES = ["app.py"]
+
+# Extra files shown to the model read-only. Empty by default to keep the
+# prompt short: the model gets the retrieved documentation, the MQTT payload
+# report and the files it edits; test failures are fed back to it anyway.
+# Add files when a task needs them, e.g. ["sensors.py"].
+READ_ONLY_FILES = []
 
 REQUIREMENTS = ["requirements.txt", "requirements-agent.txt"]
 
@@ -474,7 +482,7 @@ def generate_code(task):
         "--read", str(CONTEXT),
     ]
 
-    for path in TEST_FILES + [f for f in APP_FILES if f not in editable]:
+    for path in [f for f in READ_ONLY_FILES if f not in editable]:
         command += ["--read", path]
 
     payload_doc = LOCAL_DOCUMENTATION / "mqtt_payloads.md"
