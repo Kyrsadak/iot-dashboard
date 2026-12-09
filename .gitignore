@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+.aider*
+knowledge.json
+rag_context.md
+test-results.xml
+*.pdf
+.claude/

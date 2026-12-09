@@ -1,0 +1,5 @@
+# Extra packages needed only by the AI coding agent (agent.py), not by the app.
+numpy
+requests
+beautifulsoup4
+aider-chat

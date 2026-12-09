@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arduino IoT Dashboard</title>
+<style>
+  :root {
+    --bg: #f4f6f8; --card: #ffffff; --text: #1c2430; --muted: #6b7684;
+    --line: #dde2e8; --ok: #1f9d55; --warn: #d97706; --bad: #c0392b;
+    --accent: #2563eb;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: var(--bg); color: var(--text);
+  }
+  header {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
+    justify-content: space-between; padding: 16px 24px;
+    background: var(--card); border-bottom: 1px solid var(--line);
+  }
+  h1 { font-size: 20px; margin: 0; }
+  .status { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--muted); }
+  .dot.ok { background: var(--ok); }
+  .dot.warn { background: var(--warn); }
+  .dot.bad { background: var(--bad); }
+  main {
+    display: grid; gap: 16px; padding: 24px;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  }
+  .card {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 10px; padding: 16px;
+  }
+  .card h2 {
+    margin: 0 0 4px; font-size: 15px; text-transform: capitalize;
+    display: flex; justify-content: space-between;
+  }
+  .topic { color: var(--muted); font-size: 12px; font-family: monospace; }
+  .values { margin: 12px 0; }
+  .row { display: flex; justify-content: space-between; padding: 4px 0;
+         border-bottom: 1px dashed var(--line); }
+  .row:last-child { border-bottom: 0; }
+  .key { color: var(--muted); }
+  .val { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .empty { color: var(--muted); font-style: italic; padding: 12px 0; }
+  .meta { color: var(--muted); font-size: 12px; }
+  .stale { color: var(--warn); }
+  svg.spark { width: 100%; height: 40px; display: block; }
+  footer { padding: 0 24px 24px; color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Arduino UNO R4 WiFi &mdash; Live Sensors</h1>
+  <div class="status">
+    <span id="mqtt-dot" class="dot"></span>
+    <span>MQTT: <strong id="mqtt-state">loading&hellip;</strong></span>
+    <span class="meta" id="mqtt-broker"></span>
+  </div>
+</header>
+
+<main id="cards">
+  {% for name in topics %}
+  <section class="card" id="card-{{ name }}">
+    <h2><span>{{ name }}</span><span class="meta" data-count></span></h2>
+    <div class="topic">arduino/{{ name }}</div>
+    <div class="values" data-values><div class="empty">No data yet</div></div>
+    <svg class="spark" data-spark viewBox="0 0 100 40" preserveAspectRatio="none"></svg>
+    <div class="meta" data-time>&nbsp;</div>
+  </section>
+  {% endfor %}
+</main>
+
+<footer>
+  Messages: <span id="stat-messages">0</span> &middot;
+  Invalid: <span id="stat-invalid">0</span> &middot;
+  Unsupported topics: <span id="stat-unsupported">0</span> &middot;
+  Last error: <span id="stat-error">none</span> &middot;
+  Updated: <span id="updated">&ndash;</span>
+</footer>
+
+<script>
+const POLL_MS = 1000;
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, c => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
+  }[c]));
+}
+
+function formatValue(value) {
+  if (typeof value === "number") {
+    return Number.isInteger(value) ? value : value.toFixed(2);
+  }
+  if (value === true) return "ON";
+  if (value === false) return "OFF";
+  if (value === null) return "&ndash;";
+  return escapeHtml(value);
+}
+
+function sparkline(svg, history) {
+  // Plot the first numeric field of the history.
+  const points = [];
+  for (const item of history) {
+    const first = Object.values(item.values).find(v => typeof v === "number"
+      || typeof v === "boolean");
+    if (first !== undefined) points.push(Number(first));
+  }
+  if (points.length < 2) { svg.innerHTML = ""; return; }
+  const min = Math.min(...points), max = Math.max(...points);
+  const span = max - min || 1;
+  const step = 100 / (points.length - 1);
+  const coords = points.map((p, i) =>
+    (i * step).toFixed(1) + "," + (38 - ((p - min) / span) * 36).toFixed(1));
+  svg.innerHTML = '<polyline fill="none" stroke="#2563eb" stroke-width="1.5" '
+    + 'vector-effect="non-scaling-stroke" points="' + coords.join(" ") + '"/>';
+}
+
+function renderSensor(name, reading, history) {
+  const card = document.getElementById("card-" + name);
+  if (!card) return;
+  const values = card.querySelector("[data-values]");
+  if (!reading) {
+    values.innerHTML = '<div class="empty">No data yet</div>';
+    return;
+  }
+  values.innerHTML = Object.entries(reading.values).map(([key, value]) =>
+    '<div class="row"><span class="key">' + escapeHtml(key) + '</span>'
+    + '<span class="val">' + formatValue(value) + ' '
+    + escapeHtml(reading.units[key] || "") + '</span></div>').join("");
+  card.querySelector("[data-count]").textContent = "#" + reading.count;
+  const age = (Date.now() - Date.parse(reading.received_at)) / 1000;
+  const time = card.querySelector("[data-time]");
+  time.textContent = "Received " + new Date(reading.received_at).toLocaleTimeString()
+    + (age > 30 ? " (" + Math.round(age) + " s ago)" : "");
+  time.classList.toggle("stale", age > 30);
+  sparkline(card.querySelector("[data-spark]"), history || []);
+}
+
+function renderStatus(mqtt) {
+  const dot = document.getElementById("mqtt-dot");
+  dot.className = "dot " + (mqtt.connected ? "ok"
+    : (mqtt.state === "connecting" || mqtt.state === "reconnecting") ? "warn" : "bad");
+  document.getElementById("mqtt-state").textContent = mqtt.state
+    + (mqtt.error ? " (" + mqtt.error + ")" : "");
+  document.getElementById("mqtt-broker").textContent = mqtt.broker || "";
+}
+
+async function refresh() {
+  try {
+    const response = await fetch("/api/data", { cache: "no-store" });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    const data = await response.json();
+    renderStatus(data.mqtt);
+    for (const [name, reading] of Object.entries(data.sensors)) {
+      renderSensor(name, reading, data.history[name]);
+    }
+    document.getElementById("stat-messages").textContent = data.stats.messages;
+    document.getElementById("stat-invalid").textContent = data.stats.invalid_messages;
+    document.getElementById("stat-unsupported").textContent = data.stats.unsupported_messages;
+    document.getElementById("stat-error").textContent = data.stats.last_error || "none";
+    document.getElementById("updated").textContent = new Date().toLocaleTimeString();
+  } catch (error) {
+    renderStatus({ connected: false, state: "dashboard server unreachable" });
+  } finally {
+    setTimeout(refresh, POLL_MS);
+  }
+}
+
+refresh();
+</script>
+</body>
+</html>
