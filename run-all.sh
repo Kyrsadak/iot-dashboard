@@ -60,8 +60,17 @@ warn() { printf '  %s!!%s   %s\n' "$Y" "$N" "$*"; }
 info() { printf '       %s\n' "$*"; }
 die()  { printf '\n%sОШИБКА:%s %s\n' "$R" "$N" "$*" >&2; exit 1; }
 
+# Without a terminal (started by another program) nobody can answer:
+# every question is skipped and answered "no".
+INTERACTIVE=true
+( : </dev/tty ) 2>/dev/null || INTERACTIVE=false
+
 # ask "question" default(y|n) -> returns 0 for yes
 ask() {
+    if ! $INTERACTIVE; then
+        info "(нет терминала — пропускаю вопрос: $1)"
+        return 1
+    fi
     local answer hint="[y/N]"
     [ "$2" = y ] && hint="[Y/n]"
     read -r -p "  ?    $1 $hint " answer </dev/tty || answer=""
@@ -144,6 +153,25 @@ if [ -n "$WIN_PROFILE" ] && have wslpath; then
         info "1) в PowerShell:  wsl --shutdown"
         info "2) запустите этот скрипт ещё раз"
         exit 0
+    fi
+fi
+
+# WSL stops Ubuntu a few seconds after the last window closes, and Jenkins,
+# Docker and the dashboard stop with it. A hidden background process keeps
+# Ubuntu running until Windows restarts (run this script again after that).
+KEEPALIVE="$HOME/.iot-keepalive.sh"
+if pgrep -f "$KEEPALIVE" >/dev/null; then
+    ok "Ubuntu не заснёт после закрытия окна (фоновый процесс уже запущен)"
+elif $CHECK_ONLY; then
+    warn "Ubuntu выключится после закрытия окна — Jenkins и дашборд станут недоступны"
+elif have powershell.exe; then
+    printf '#!/bin/sh\n# Keeps WSL running for Jenkins and the dashboard.\nwhile :; do sleep 3600; done\n' > "$KEEPALIVE"
+    chmod +x "$KEEPALIVE"
+    powershell.exe -NoProfile -Command "Start-Process -WindowStyle Hidden -FilePath wsl.exe -ArgumentList '-d','${WSL_DISTRO_NAME:-Ubuntu}','--exec','$KEEPALIVE'" >/dev/null 2>&1
+    if wait_for 15 pgrep -f "$KEEPALIVE"; then
+        ok "Ubuntu теперь не заснёт после закрытия окна (до перезагрузки Windows)"
+    else
+        warn "не удалось запустить фоновый процесс — не закрывайте окно Ubuntu во время работы"
     fi
 fi
 
@@ -361,7 +389,7 @@ if timeout 3 bash -c "</dev/tcp/$MQTT_HOST/$MQTT_PORT" 2>/dev/null; then
             echo; cat docs/mqtt_payloads.md; echo
             info "Проверьте единицы измерения. Если нужно — поправьте файл"
             info "$PROJECT_DIR/docs/mqtt_payloads.md (и UNITS в sensors.py)."
-            read -r -p "  ?    Нажмите Enter, когда всё верно... " _ </dev/tty
+            $INTERACTIVE && read -r -p "  ?    Нажмите Enter, когда всё верно... " _ </dev/tty
             git add docs/mqtt_payloads.md sensors.py
             if ! git diff --cached --quiet; then
                 git commit -q -m "MQTT payload report (Task 1)" && git push -q origin main \
@@ -505,6 +533,7 @@ restart_jenkins() {
 
 read_new_password() {
     local p1 p2
+    $INTERACTIVE || die "нужен пароль Jenkins — запустите скрипт в окне терминала."
     while true; do
         read -r -s -p "  ?    Новый пароль для Jenkins ($JENKINS_USER): " p1 </dev/tty; echo
         read -r -s -p "  ?    Повторите: " p2 </dev/tty; echo
@@ -602,7 +631,9 @@ if pkg_installed jenkins; then
     fi
 
     # Check that the user knows the password (offer a reset otherwise).
-    if $JENKINS_OK && ! $CHECK_ONLY; then
+    if $JENKINS_OK && ! $CHECK_ONLY && ! $INTERACTIVE; then
+        info "(нет терминала — проверка пароля Jenkins пропущена)"
+    elif $JENKINS_OK && ! $CHECK_ONLY; then
         read -r -s -p "  ?    Пароль Jenkins для '$JENKINS_USER' (Enter — если забыли): " JPASS </dev/tty; echo
         code="000"
         [ -n "$JPASS" ] && code=$(curl -s -o /dev/null -w '%{http_code}' -u "$JENKINS_USER:$JPASS" "$JENKINS_URL/whoAmI/api/json")
