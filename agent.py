@@ -532,6 +532,9 @@ def generate_code(task):
 
 # Undo the AI's changes, so the next run starts from a clean Git tree
 
+AI_SESSION_STARTED = False
+
+
 def restore_project():
 
     # The agent only starts on a clean tree, so every change and every
@@ -665,6 +668,9 @@ def main():
         + "\nDo not modify the existing tests."
     )
 
+    global AI_SESSION_STARTED
+    AI_SESSION_STARTED = True
+
     for attempt in range(1, MAX_ATTEMPTS + 1):
 
         print(f"\nAttempt {attempt}/{MAX_ATTEMPTS}")
@@ -705,4 +711,10 @@ def main():
 
 if __name__ == "__main__":
 
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:
+        print("\nStopped by the user.")
+        if AI_SESSION_STARTED:
+            restore_project()
+        sys.exit(130)
